@@ -938,3 +938,49 @@ mod update_tests {
         assert!(verify_sha256(&twice, ASSET, bytes).is_err());
     }
 }
+
+#[cfg(test)]
+mod listener_auth_tests {
+    use super::*;
+
+    // Dummy values only: the known answer is RFC 4231 test case 2, a
+    // published HMAC-SHA256 vector, never a real listener token.
+    const RFC4231_KEY: &str = "Jefe";
+    const RFC4231_DATA: &[u8] = b"what do ya want for nothing?";
+    const RFC4231_MAC: &str = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+
+    const DUMMY_TOKEN: &str = "dummy-listener-token";
+    const DUMMY_BODY: &[u8] = b"{\"site\":\"example.com\",\"bundle\":\"not-a-real-bundle\"}";
+
+    #[test]
+    fn hmac_matches_published_rfc4231_vector() {
+        assert_eq!(compute_hmac(RFC4231_KEY, RFC4231_DATA), RFC4231_MAC);
+    }
+
+    #[test]
+    fn hmac_changes_with_body_and_token() {
+        let base = compute_hmac(DUMMY_TOKEN, DUMMY_BODY);
+        assert_ne!(
+            base,
+            compute_hmac(DUMMY_TOKEN, b"{\"site\":\"example.org\"}")
+        );
+        assert_ne!(base, compute_hmac("other-dummy-token", DUMMY_BODY));
+        assert_eq!(base, compute_hmac(DUMMY_TOKEN, DUMMY_BODY));
+    }
+
+    #[test]
+    fn hmac_of_empty_body_is_64_lowercase_hex_chars() {
+        let sig = compute_hmac(DUMMY_TOKEN, b"");
+        assert_eq!(sig.len(), 64);
+        assert!(sig.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+    }
+
+    #[test]
+    fn constant_time_eq_cases() {
+        assert!(constant_time_eq(b"abc123", b"abc123"));
+        assert!(!constant_time_eq(b"abc123", b"abc124"));
+        assert!(!constant_time_eq(b"abc123", b"abc12"));
+        assert!(!constant_time_eq(b"abc", b"abc123"));
+        assert!(constant_time_eq(b"", b""));
+    }
+}
